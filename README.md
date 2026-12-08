@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # SPECWISE — AI-Powered Requirement Intelligence Platform
 
 > Understand Requirements. Detect Risks. Build With Confidence.
@@ -251,3 +252,7 @@ Proprietary — SPECWISE
 ## Contact
 
 For questions or support, please refer to the project documentation or contact the development team.
+=======
+# SPECWISE
+SPECWISE is an AI-powered requirement intelligence platform that transforms project specifications into structured, evidence-backed engineering intelligence. Detect ambiguities, contradictions, missing requirements, and risks before implementation begins. Built with FastAPI + React + TypeScript.
+>>>>>>> d26fc22a0e1b9878b1c6a941dc6db86189ba89d3
