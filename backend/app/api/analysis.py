@@ -1,14 +1,18 @@
 """SPECWISE Analysis API Routes"""
-import asyncio
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models import User, Project, AnalysisSession
-from app.schemas import AnalysisSessionResponse
-from app.services.analysis_service import run_full_analysis, build_evidence_graph, generate_report_data
+from app.models import User, Project, AnalysisSession, ChatRecord, Document, DocumentStatus
+from app.schemas import (
+    AnalysisSessionResponse, ChatMessage, ChatResponse, GraphData,
+    AIStatusResponse, AnalysisComparison, ChatHistoryItem,
+)
+from app.services.analysis_service import (
+    run_full_analysis, build_evidence_graph, compare_analysis,
+)
 from app.services.ai_service import ai_service
-from app.schemas import ChatMessage, ChatResponse, GraphData, AIStatusResponse
+from app.services.assistant_service import answer_project_question
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["analysis"])
 
@@ -26,12 +30,13 @@ def get_project(db: Session, project_id: int, user: User) -> Project:
 @router.post("/analyze", response_model=AnalysisSessionResponse)
 async def run_analysis(
     project_id: int,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     project = get_project(db, project_id, current_user)
     session = await run_full_analysis(db, project_id)
+    if session.status == "failed":
+        raise HTTPException(status_code=400, detail=session.error_message or "Analysis failed")
     return AnalysisSessionResponse.model_validate(session)
 
 
@@ -41,7 +46,7 @@ def list_sessions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = get_project(db, project_id, current_user)
+    get_project(db, project_id, current_user)
     sessions = db.query(AnalysisSession).filter(
         AnalysisSession.project_id == project_id
     ).order_by(AnalysisSession.started_at.desc()).all()
@@ -54,7 +59,7 @@ def get_latest_session(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = get_project(db, project_id, current_user)
+    get_project(db, project_id, current_user)
     session = db.query(AnalysisSession).filter(
         AnalysisSession.project_id == project_id
     ).order_by(AnalysisSession.started_at.desc()).first()
@@ -63,15 +68,27 @@ def get_latest_session(
     return AnalysisSessionResponse.model_validate(session)
 
 
+@router.get("/analysis/compare", response_model=AnalysisComparison)
+def compare(
+    project_id: int,
+    from_session: int | None = None,
+    to_session: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_project(db, project_id, current_user)
+    result = compare_analysis(db, project_id, from_session, to_session)
+    return AnalysisComparison(**result)
+
+
 @router.get("/graph", response_model=GraphData)
 def get_evidence_graph(
     project_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = get_project(db, project_id, current_user)
-    graph = build_evidence_graph(db, project_id)
-    return GraphData(**graph)
+    get_project(db, project_id, current_user)
+    return GraphData(**build_evidence_graph(db, project_id))
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -82,19 +99,34 @@ async def chat(
     current_user: User = Depends(get_current_user)
 ):
     project = get_project(db, project_id, current_user)
-    from app.models import Document, DocumentStatus
-    docs = db.query(Document).filter(
-        Document.project_id == project_id,
-        Document.status == DocumentStatus.PROCESSED
-    ).all()
-    context = "\n\n".join([d.extracted_text or "" for d in docs])
-    if not context.strip():
-        return ChatResponse(
-            answer="No processed documents available for this project. Please upload and process documents first.",
-            is_confident=False
-        )
-    result = await ai_service.chat(message.message, context)
-    return ChatResponse(answer=result["answer"], is_confident=result.get("is_confident", True))
+    question = message.message.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    result = await answer_project_question(db, project, question)
+    db.add(ChatRecord(project_id=project_id, user_id=current_user.id,
+                      role="user", content=question, method="user"))
+    db.add(ChatRecord(project_id=project_id, user_id=current_user.id,
+                      role="assistant", content=result["answer"],
+                      sources=result.get("sources"), method=result.get("method", "rule")))
+    db.commit()
+    return ChatResponse(answer=result["answer"], sources=result.get("sources", []),
+                        is_confident=result.get("is_confident", True),
+                        method=result.get("method", "rule"))
+
+
+@router.get("/chat/history", response_model=list[ChatHistoryItem])
+def chat_history(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_project(db, project_id, current_user)
+    records = db.query(ChatRecord).filter(
+        ChatRecord.project_id == project_id,
+        ChatRecord.user_id == current_user.id,
+    ).order_by(ChatRecord.created_at.asc()).all()
+    return [ChatHistoryItem.model_validate(r) for r in records]
 
 
 @router.get("/ai-status", response_model=AIStatusResponse)
@@ -103,8 +135,9 @@ def get_ai_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    get_project(db, project_id, current_user)
     return AIStatusResponse(
         enabled=ai_service.enabled,
-        provider="openai",
-        model=ai_service.model
+        provider="openai-compatible",
+        model=ai_service.model,
     )

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   FolderKanban, FileText, AlertTriangle, Shield, Plus,
-  TrendingUp, Clock, ArrowRight, Zap, GitGraph, BarChart3
+  ArrowRight, Zap, GitGraph, BarChart3, CheckCircle2, Gauge
 } from 'lucide-react';
 import { dashboardAPI, projectsAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -28,8 +28,9 @@ export default function DashboardPage() {
     { label: 'Projects', value: stats?.total_projects || 0, icon: FolderKanban, color: 'text-brand-500', bg: 'bg-brand-500/10' },
     { label: 'Documents', value: stats?.total_documents || 0, icon: FileText, color: 'text-cyan-500', bg: 'bg-cyan-500/10' },
     { label: 'Requirements', value: stats?.total_requirements || 0, icon: FileText, color: 'text-purple-500', bg: 'bg-purple-500/10' },
-    { label: 'Critical Findings', value: stats?.critical_findings || 0, icon: AlertTriangle, color: 'text-danger-500', bg: 'bg-danger-500/10' },
-    { label: 'Risks', value: stats?.total_risks || 0, icon: Shield, color: 'text-warning-500', bg: 'bg-warning-500/10' },
+    { label: 'Critical findings', value: stats?.critical_findings || 0, icon: AlertTriangle, color: 'text-danger-500', bg: 'bg-danger-500/10' },
+    { label: 'Open risks', value: stats?.open_risks || 0, icon: Shield, color: 'text-warning-500', bg: 'bg-warning-500/10' },
+    { label: 'Resolved issues', value: stats?.resolved_findings || 0, icon: CheckCircle2, color: 'text-success-500', bg: 'bg-success-500/10' },
   ];
 
   return (
@@ -49,9 +50,9 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
         {isLoading
-          ? Array(5).fill(0).map((_, i) => (
+          ? Array(6).fill(0).map((_, i) => (
               <div key={i} className="card animate-pulse">
                 <div className="h-8 w-8 rounded-lg bg-graphite-200 dark:bg-midnight-600 mb-3" />
                 <div className="h-6 w-16 rounded bg-graphite-200 dark:bg-midnight-600 mb-2" />
@@ -75,6 +76,33 @@ export default function DashboardPage() {
               </motion.div>
             ))
         }
+      </div>
+
+      {/* Requirement quality overview */}
+      <div className="card mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Gauge className="w-5 h-5 text-brand-500" />
+            <h2 className="section-title mb-0">Requirement quality overview</h2>
+          </div>
+          <Link to="/projects" className="text-sm text-brand-600 dark:text-brand-400 hover:underline">
+            Open a project
+          </Link>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="h-2.5 flex-1 rounded-full bg-graphite-200 dark:bg-midnight-600 overflow-hidden">
+            <div className={`h-full rounded-full ${
+              (stats?.avg_quality_score || 0) >= 80 ? 'bg-success-500' :
+              (stats?.avg_quality_score || 0) >= 60 ? 'bg-warning-500' : 'bg-danger-500'
+            }`} style={{ width: `${stats?.avg_quality_score || 0}%` }} />
+          </div>
+          <span className="text-lg font-bold text-graphite-900 dark:text-white">
+            {stats?.avg_quality_score || 0}<span className="text-sm text-graphite-500">/100</span>
+          </span>
+        </div>
+        <p className="text-xs text-graphite-500 mt-2">
+          Average heuristic quality score across stored requirements. Open a project for the full breakdown.
+        </p>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">

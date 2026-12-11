@@ -60,6 +60,8 @@ def extract_text_text(file_path: str) -> tuple[str, int]:
 
 def process_document(db: Session, doc: Document, file_bytes: bytes) -> bool:
     """Process a document: save file, extract text, update status"""
+    if doc.version is None:
+        doc.version = 1
     ext = doc.file_type
     storage_path = os.path.join(settings.UPLOAD_DIR, doc.storage_path)
     os.makedirs(os.path.dirname(storage_path), exist_ok=True)
@@ -94,6 +96,20 @@ def process_document(db: Session, doc: Document, file_bytes: bytes) -> bool:
         doc.error_message = str(e)
         db.commit()
         return False
+
+
+def reprocess_document(db: Session, doc: Document) -> bool:
+    """Re-run text extraction from the stored file and bump the version."""
+    path = get_document_path(doc)
+    if not os.path.exists(path):
+        doc.status = DocumentStatus.FAILED
+        doc.error_message = "Stored file not found on disk"
+        db.commit()
+        return False
+    with open(path, "rb") as handle:
+        content = handle.read()
+    doc.version = (doc.version or 1) + 1
+    return process_document(db, doc, content)
 
 
 def get_document_path(doc: Document) -> str:

@@ -6,7 +6,7 @@ from functools import lru_cache
 
 class Settings(BaseSettings):
     APP_NAME: str = "SPECWISE"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 1 week
@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     ALLOWED_EXTENSIONS: str = "pdf,docx,txt,md,markdown"
     UPLOAD_DIR: str = "./uploads"
 
-    # AI Configuration
+    # AI Configuration (optional; the app works without a key)
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
+    AI_TIMEOUT_SECONDS: float = 45.0
+    AI_MAX_RETRIES: int = 1
     AI_ENABLED: bool = False  # Auto-set based on API key presence
 
     # CORS

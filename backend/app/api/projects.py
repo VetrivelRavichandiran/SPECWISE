@@ -3,19 +3,25 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models import User, Project, Document, Requirement, Finding, Risk
-from app.schemas import ProjectCreate, ProjectUpdate, ProjectResponse, DashboardStats
-from sqlalchemy import func
+from app.models import (
+    User, Project, Document, Requirement, Finding, Risk,
+    finding_related_requirements, risk_related_requirements,
+)
+from app.schemas import ProjectCreate, ProjectUpdate, ProjectResponse
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 def project_stats(db: Session, project: Project) -> dict:
+    requirements = db.query(Requirement).filter(
+        Requirement.project_id == project.id).all()
+    scores = [r.quality_score for r in requirements if r.quality_score is not None]
     return {
         "document_count": db.query(Document).filter(Document.project_id == project.id).count(),
-        "requirement_count": db.query(Requirement).filter(Requirement.project_id == project.id).count(),
+        "requirement_count": len(requirements),
         "finding_count": db.query(Finding).filter(Finding.project_id == project.id).count(),
         "risk_count": db.query(Risk).filter(Risk.project_id == project.id).count(),
+        "avg_quality_score": round(sum(scores) / len(scores), 1) if scores else 0,
     }
 
 
@@ -37,6 +43,7 @@ def list_projects(
         data.requirement_count = stats["requirement_count"]
         data.finding_count = stats["finding_count"]
         data.risk_count = stats["risk_count"]
+        data.avg_quality_score = stats["avg_quality_score"]
         result.append(data)
     return result
 
@@ -61,6 +68,7 @@ def create_project(
     data.requirement_count = stats["requirement_count"]
     data.finding_count = stats["finding_count"]
     data.risk_count = stats["risk_count"]
+    data.avg_quality_score = stats["avg_quality_score"]
     return data
 
 
@@ -82,6 +90,7 @@ def get_project(
     data.requirement_count = stats["requirement_count"]
     data.finding_count = stats["finding_count"]
     data.risk_count = stats["risk_count"]
+    data.avg_quality_score = stats["avg_quality_score"]
     return data
 
 
@@ -110,6 +119,7 @@ def update_project(
     data.requirement_count = stats["requirement_count"]
     data.finding_count = stats["finding_count"]
     data.risk_count = stats["risk_count"]
+    data.avg_quality_score = stats["avg_quality_score"]
     return data
 
 
@@ -125,6 +135,20 @@ def delete_project(
     ).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    req_ids = [r[0] for r in db.query(Requirement.id).filter(
+        Requirement.project_id == project_id).all()]
+    finding_ids = [f[0] for f in db.query(Finding.id).filter(
+        Finding.project_id == project_id).all()]
+    risk_ids = [r[0] for r in db.query(Risk.id).filter(
+        Risk.project_id == project_id).all()]
+    if req_ids or finding_ids:
+        db.execute(finding_related_requirements.delete().where(
+            finding_related_requirements.c.requirement_id.in_(req_ids)
+            if req_ids else finding_related_requirements.c.finding_id.in_(finding_ids)))
+    if req_ids or risk_ids:
+        db.execute(risk_related_requirements.delete().where(
+            risk_related_requirements.c.requirement_id.in_(req_ids)
+            if req_ids else risk_related_requirements.c.risk_id.in_(risk_ids)))
     db.delete(project)
     db.commit()
     return None

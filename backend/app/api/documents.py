@@ -8,7 +8,9 @@ from app.core.config import settings
 from app.api.auth import get_current_user
 from app.models import User, Project, Document, DocumentStatus
 from app.schemas import DocumentResponse
-from app.services.document_service import validate_file, process_document, delete_document_file
+from app.services.document_service import (
+    validate_file, process_document, delete_document_file, reprocess_document,
+)
 
 router = APIRouter(prefix="/api/projects/{project_id}/documents", tags=["documents"])
 
@@ -111,6 +113,25 @@ def delete_document(
     db.delete(doc)
     db.commit()
     return None
+
+
+@router.post("/{doc_id}/reprocess", response_model=DocumentResponse)
+def reprocess(
+    project_id: int,
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    doc = db.query(Document).join(Project).filter(
+        Document.id == doc_id,
+        Document.project_id == project_id,
+        Project.user_id == current_user.id
+    ).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    reprocess_document(db, doc)
+    db.refresh(doc)
+    return DocumentResponse.model_validate(doc)
 
 
 @router.get("/{doc_id}/text")

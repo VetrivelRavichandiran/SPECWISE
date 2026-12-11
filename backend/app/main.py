@@ -8,7 +8,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from app.core.config import settings
 from app.core.database import init_db, get_db
-from app.api import auth, projects, documents, analysis, requirements, findings, risks, reports, dashboard
+from app.core.migrations import run_migrations
+from app.api import (
+    auth, projects, documents, analysis, requirements, findings, risks, reports,
+    dashboard, relationships, quality,
+)
 
 # Configure logging
 logging.basicConfig(
@@ -23,6 +27,7 @@ async def lifespan(app: FastAPI):
     """Application lifespan events for startup and shutdown."""
     # Startup
     init_db()
+    run_migrations()
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     os.makedirs(os.path.join(settings.UPLOAD_DIR, "reports"), exist_ok=True)
     logger.info(f"SPECWISE {settings.APP_VERSION} started. AI enabled: {settings.AI_ENABLED}")
@@ -93,6 +98,8 @@ app.include_router(findings.router)
 app.include_router(risks.router)
 app.include_router(reports.router)
 app.include_router(dashboard.router)
+app.include_router(relationships.router)
+app.include_router(quality.router)
 
 
 # Serve static frontend files (for single-platform deployment)
@@ -123,6 +130,7 @@ def health_check():
         "status": "ok",
         "version": settings.APP_VERSION,
         "ai_enabled": settings.AI_ENABLED,
+        "analysis_engine": "rule-based",
         "app": settings.APP_NAME,
         "environment": os.getenv("ENVIRONMENT", "development")
     }
