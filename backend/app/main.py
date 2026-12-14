@@ -22,14 +22,36 @@ logging.basicConfig(
 logger = logging.getLogger("specwise")
 
 
+def ensure_upload_dirs() -> str:
+    """Create the upload folders. Fall back if the configured path is not writable.
+
+    A disk that is not mounted, or mounted at a sub-folder, makes the configured
+    path read-only. The app must still start in that case, so try the local
+    folder next and use it for the rest of the process.
+    """
+    fallback = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+    for path in dict.fromkeys([settings.UPLOAD_DIR, fallback]):
+        try:
+            os.makedirs(os.path.join(path, "reports"), exist_ok=True)
+        except OSError as exc:
+            logger.warning("Upload folder %s is not usable: %s", path, exc)
+            continue
+        if path != settings.UPLOAD_DIR:
+            logger.warning("Using fallback upload folder %s instead of %s",
+                           path, settings.UPLOAD_DIR)
+            settings.UPLOAD_DIR = path
+        return path
+    logger.error("No writable upload folder found; uploads will fail")
+    return settings.UPLOAD_DIR
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events for startup and shutdown."""
     # Startup
     init_db()
     run_migrations()
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    os.makedirs(os.path.join(settings.UPLOAD_DIR, "reports"), exist_ok=True)
+    ensure_upload_dirs()
     logger.info(f"SPECWISE {settings.APP_VERSION} started. AI enabled: {settings.AI_ENABLED}")
     yield
     # Shutdown
@@ -79,8 +101,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # Ensure upload directories exist
-os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-os.makedirs(os.path.join(settings.UPLOAD_DIR, "reports"), exist_ok=True)
+ensure_upload_dirs()
 
 # Include routers
 app.include_router(auth.router)
