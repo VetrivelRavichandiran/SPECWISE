@@ -7,6 +7,7 @@ engine. Nothing here fabricates results, and no secret reaches the frontend.
 import asyncio
 import json
 import logging
+import time
 from typing import Optional, List, Dict
 
 import httpx
@@ -50,6 +51,8 @@ class AIService:
         ).rstrip("/")
         # Last provider error, shown by /api/analysis/ai-status and the settings page.
         self.last_error: Optional[str] = None
+        self._health_cache: Optional[dict] = None
+        self._health_cache_at: float = 0.0
 
     # ------------------------------------------------------------------ calls
     async def _call_gemini(self, system: str, user: str, json_mode: bool,
@@ -83,11 +86,13 @@ class AIService:
                         # Wrong key, key restriction or malformed request: retrying will not help.
                         logger.error("Gemini rejected the request (%s): %s",
                                      resp.status_code, resp.text[:300])
+                        self._health_cache = None
                         self.last_error = _provider_error(resp.text, resp.status_code)
                         return None
                     resp.raise_for_status()
                     data = resp.json()
                     self.model = model
+                    self._health_cache = None
                     self.last_error = None
                     if data.get("promptFeedback", {}).get("blockReason"):
                         logger.warning("Gemini blocked the prompt: %s",
@@ -135,6 +140,7 @@ class AIService:
                     if resp.status_code in (400, 401, 403):
                         logger.error("AI provider rejected the request (%s): %s",
                                      resp.status_code, resp.text[:300])
+                        self._health_cache = None
                         self.last_error = _provider_error(resp.text, resp.status_code)
                         return None
                     resp.raise_for_status()
@@ -229,16 +235,26 @@ class AIService:
 
     async def health(self) -> dict:
         """Small live check used by the settings page and /api/health."""
+        now = time.monotonic()
+        if (self._health_cache is not None
+                and now - self._health_cache_at < 300):
+            return self._health_cache
         if not self.enabled:
-            return {"enabled": False, "provider": "none", "model": None,
-                    "ok": False, "detail": "No API key configured"}
+            result = {"enabled": False, "provider": "none", "model": None,
+                      "ok": False, "detail": "No API key configured"}
+            self._health_cache = result
+            self._health_cache_at = now
+            return result
         reply = await self._call_llm(
             [{"role": "system", "content": "Reply with JSON."},
              {"role": "user", "content": 'Return {"status":"ok"} as JSON.'}],
             json_mode=True, temperature=0)
-        return {"enabled": True, "provider": self.provider, "model": self.model,
-                "ok": reply is not None,
-                "detail": None if reply else (self.last_error or "The provider did not respond")}
+        result = {"enabled": True, "provider": self.provider, "model": self.model,
+                  "ok": reply is not None,
+                  "detail": None if reply else (self.last_error or "The provider did not respond")}
+        self._health_cache = result
+        self._health_cache_at = now
+        return result
 
 
 ai_service = AIService()

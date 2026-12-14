@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from app.core.config import settings
+from app.services.ai_service import ai_service
 from app.core.database import init_db, get_db
 from app.core.migrations import run_migrations
 from app.api import (
@@ -140,12 +141,14 @@ if os.path.exists(STATIC_DIR):
 
 
 @app.get("/api/health")
-def health_check():
+async def health_check():
+    ai_health = await ai_service.health()
+    analysis_engine = ai_health.get("provider") if ai_health.get("ok") else "rule-based"
     return {
         "status": "ok",
         "version": settings.APP_VERSION,
         "ai_enabled": settings.AI_ENABLED,
-        "analysis_engine": "rule-based",
+        "analysis_engine": analysis_engine,
         "app": settings.APP_NAME,
         "environment": settings.ENVIRONMENT,
     }
