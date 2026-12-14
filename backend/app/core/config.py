@@ -30,9 +30,9 @@ class Settings(BaseSettings):
     # AI Configuration (optional; the app works without a key)
     # Gemini is used when GEMINI_API_KEY is set, otherwise OpenAI-compatible.
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash"
     # Tried in order when the configured model is not available for the key.
-    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-2.5-flash"
+    GEMINI_FALLBACK_MODELS: str = "gemini-2.5-flash,gemini-2.5-flash-lite"
     GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
 
     OPENAI_API_KEY: str = ""

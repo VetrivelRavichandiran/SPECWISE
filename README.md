@@ -403,8 +403,8 @@ Open `http://127.0.0.1:5173`.
 | `FRONTEND_URL` | No | empty | Extra allowed frontend origin. |
 | `ENVIRONMENT` | No | development | Set `production` on Render. |
 | `GEMINI_API_KEY` | No | empty | Google Gemini key. When set, Gemini writes the answers. The app works without it. |
-| `GEMINI_MODEL` | No | `gemini-3.8-flash` | Gemini model name. |
-| `GEMINI_FALLBACK_MODELS` | No | `gemini-3.5-flash-lite,gemini-2.5-flash` | Tried when the main model is not available. |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash` | Gemini model name. |
+| `GEMINI_FALLBACK_MODELS` | No | `gemini-2.5-flash,gemini-2.5-flash-lite` | Tried when the main model is not available. |
 | `OPENAI_API_KEY` | No | empty | OpenAI-compatible key. Used only when `GEMINI_API_KEY` is empty. |
 | `OPENAI_MODEL` | No | `gpt-4o-mini` | OpenAI-compatible model name. |
 | `OPENAI_BASE_URL` | No | OpenAI v1 | OpenAI-compatible endpoint. |

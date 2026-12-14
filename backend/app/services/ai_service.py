@@ -27,6 +27,17 @@ def _strip_code_fence(text: str) -> str:
     return cleaned.strip()
 
 
+def _provider_error(body: str, status: int) -> str:
+    """Short, readable reason from a provider error body (no secrets)."""
+    try:
+        payload = json.loads(body)
+        message = payload.get("error", {}).get("message") or payload.get("message")
+    except (json.JSONDecodeError, AttributeError):
+        message = None
+    message = (message or body or "no details").strip().replace("\n", " ")
+    return f"Provider error {status}: {message[:300]}"
+
+
 class AIService:
     def __init__(self):
         self.provider = settings.ai_provider
@@ -37,6 +48,8 @@ class AIService:
         self.base_url = (
             settings.GEMINI_BASE_URL if self.provider == "gemini" else settings.OPENAI_BASE_URL
         ).rstrip("/")
+        # Last provider error, shown by /api/analysis/ai-status and the settings page.
+        self.last_error: Optional[str] = None
 
     # ------------------------------------------------------------------ calls
     async def _call_gemini(self, system: str, user: str, json_mode: bool,
@@ -70,10 +83,12 @@ class AIService:
                         # Wrong key, key restriction or malformed request: retrying will not help.
                         logger.error("Gemini rejected the request (%s): %s",
                                      resp.status_code, resp.text[:300])
+                        self.last_error = _provider_error(resp.text, resp.status_code)
                         return None
                     resp.raise_for_status()
                     data = resp.json()
                     self.model = model
+                    self.last_error = None
                     if data.get("promptFeedback", {}).get("blockReason"):
                         logger.warning("Gemini blocked the prompt: %s",
                                        data["promptFeedback"]["blockReason"])
@@ -120,6 +135,7 @@ class AIService:
                     if resp.status_code in (400, 401, 403):
                         logger.error("AI provider rejected the request (%s): %s",
                                      resp.status_code, resp.text[:300])
+                        self.last_error = _provider_error(resp.text, resp.status_code)
                         return None
                     resp.raise_for_status()
                     return resp.json()["choices"][0]["message"]["content"]
@@ -222,7 +238,7 @@ class AIService:
             json_mode=True, temperature=0)
         return {"enabled": True, "provider": self.provider, "model": self.model,
                 "ok": reply is not None,
-                "detail": None if reply else "The provider did not respond"}
+                "detail": None if reply else (self.last_error or "The provider did not respond")}
 
 
 ai_service = AIService()
