@@ -138,6 +138,6 @@ def get_ai_status(
     get_project(db, project_id, current_user)
     return AIStatusResponse(
         enabled=ai_service.enabled,
-        provider="openai-compatible",
+        provider=ai_service.provider,
         model=ai_service.model,
     )

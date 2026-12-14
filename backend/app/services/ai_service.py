@@ -1,4 +1,4 @@
-"""Optional LLM integration.
+"""Optional LLM integration (Gemini or OpenAI-compatible).
 
 All methods degrade gracefully: if no key is configured, the network fails, or
 the response is not valid JSON, the caller falls back to the deterministic
@@ -16,21 +16,89 @@ from app.core.config import settings
 logger = logging.getLogger("specwise.ai")
 
 
+def _strip_code_fence(text: str) -> str:
+    """Remove ```json ... ``` fences that some models add around JSON."""
+    cleaned = text.strip()
+    if not cleaned.startswith("```"):
+        return cleaned
+    cleaned = cleaned.split("\n", 1)[-1]
+    if cleaned.rstrip().endswith("```"):
+        cleaned = cleaned.rstrip()[:-3]
+    return cleaned.strip()
+
+
 class AIService:
     def __init__(self):
+        self.provider = settings.ai_provider
         self.enabled = settings.AI_ENABLED
-        self.api_key = settings.OPENAI_API_KEY
-        self.model = settings.OPENAI_MODEL
-        self.base_url = settings.OPENAI_BASE_URL.rstrip("/")
+        self.api_key = settings.GEMINI_API_KEY if self.provider == "gemini" else settings.OPENAI_API_KEY
+        self.model = (settings.GEMINI_MODEL if self.provider == "gemini"
+                      else settings.OPENAI_MODEL if self.provider == "openai" else "none")
+        self.base_url = (
+            settings.GEMINI_BASE_URL if self.provider == "gemini" else settings.OPENAI_BASE_URL
+        ).rstrip("/")
 
-    async def _call_llm(self, messages: List[Dict[str, str]],
-                        json_mode: bool = True,
-                        temperature: float = 0.2) -> Optional[dict]:
-        if not self.enabled or not self.api_key:
-            return None
+    # ------------------------------------------------------------------ calls
+    async def _call_gemini(self, system: str, user: str, json_mode: bool,
+                           temperature: float) -> Optional[str]:
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {
+                "temperature": temperature,
+                "maxOutputTokens": 4096,
+                "responseMimeType": "application/json" if json_mode else "text/plain",
+            },
+        }
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+
+        models = settings.gemini_model_list or [self.model]
+        for model in models:
+            url = f"{self.base_url}/models/{model}:generateContent"
+            for attempt in range(settings.AI_MAX_RETRIES + 1):
+                try:
+                    async with httpx.AsyncClient(timeout=settings.AI_TIMEOUT_SECONDS) as client:
+                        resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 404:
+                        logger.warning("Gemini model %s not available, trying next", model)
+                        break  # try the next model in the list
+                    if resp.status_code == 429:
+                        retry_after = float(resp.headers.get("retry-after", "3"))
+                        await asyncio.sleep(min(retry_after, 10))
+                        continue
+                    if resp.status_code in (400, 401, 403):
+                        # Wrong key, key restriction or malformed request: retrying will not help.
+                        logger.error("Gemini rejected the request (%s): %s",
+                                     resp.status_code, resp.text[:300])
+                        return None
+                    resp.raise_for_status()
+                    data = resp.json()
+                    self.model = model
+                    if data.get("promptFeedback", {}).get("blockReason"):
+                        logger.warning("Gemini blocked the prompt: %s",
+                                       data["promptFeedback"]["blockReason"])
+                        return None
+                    candidates = data.get("candidates") or []
+                    if not candidates:
+                        return None
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    text = "".join(p.get("text", "") for p in parts)
+                    return text or None
+                except (httpx.HTTPError, KeyError, ValueError) as exc:
+                    logger.warning("Gemini request failed (%s, attempt %s): %s",
+                                   model, attempt + 1, exc)
+                    if attempt < settings.AI_MAX_RETRIES:
+                        await asyncio.sleep(0.5 * (attempt + 1))
+        return None
+
+    async def _call_openai(self, system: str, user: str, json_mode: bool,
+                           temperature: float) -> Optional[str]:
         payload = {
             "model": self.model,
-            "messages": messages,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
             "temperature": temperature,
         }
         if json_mode:
@@ -49,17 +117,42 @@ class AIService:
                         retry_after = float(resp.headers.get("retry-after", "2"))
                         await asyncio.sleep(min(retry_after, 5))
                         continue
+                    if resp.status_code in (400, 401, 403):
+                        logger.error("AI provider rejected the request (%s): %s",
+                                     resp.status_code, resp.text[:300])
+                        return None
                     resp.raise_for_status()
-                    content = resp.json()["choices"][0]["message"]["content"]
-                    if json_mode:
-                        return json.loads(content)
-                    return {"text": content}
-            except (httpx.HTTPError, KeyError, ValueError, json.JSONDecodeError) as exc:
+                    return resp.json()["choices"][0]["message"]["content"]
+            except (httpx.HTTPError, KeyError, ValueError) as exc:
                 logger.warning("AI request failed (attempt %s): %s", attempt + 1, exc)
                 if attempt < settings.AI_MAX_RETRIES:
                     await asyncio.sleep(0.5 * (attempt + 1))
         return None
 
+    async def _call_llm(self, messages: List[Dict[str, str]], json_mode: bool = True,
+                        temperature: float = 0.2) -> Optional[dict]:
+        """Run one completion. Returns parsed JSON (json_mode) or {"text": ...}."""
+        if not self.enabled or not self.api_key:
+            return None
+        system = " ".join(m["content"] for m in messages if m["role"] == "system")
+        user = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+
+        if self.provider == "gemini":
+            raw = await self._call_gemini(system, user, json_mode, temperature)
+        else:
+            raw = await self._call_openai(system, user, json_mode, temperature)
+
+        if not raw:
+            return None
+        if not json_mode:
+            return {"text": raw}
+        try:
+            return json.loads(_strip_code_fence(raw))
+        except json.JSONDecodeError as exc:
+            logger.warning("AI returned invalid JSON: %s", exc)
+            return None
+
+    # ------------------------------------------------------------- operations
     async def extract_requirements_from_text(self, text: str, document_name: str) -> List[Dict]:
         """Ask the model for requirements with exact supporting quotes.
 
@@ -117,6 +210,19 @@ class AIService:
         if not result:
             return None
         return result.get("text")
+
+    async def health(self) -> dict:
+        """Small live check used by the settings page and /api/health."""
+        if not self.enabled:
+            return {"enabled": False, "provider": "none", "model": None,
+                    "ok": False, "detail": "No API key configured"}
+        reply = await self._call_llm(
+            [{"role": "system", "content": "Reply with JSON."},
+             {"role": "user", "content": 'Return {"status":"ok"} as JSON.'}],
+            json_mode=True, temperature=0)
+        return {"enabled": True, "provider": self.provider, "model": self.model,
+                "ok": reply is not None,
+                "detail": None if reply else "The provider did not respond"}
 
 
 ai_service = AIService()

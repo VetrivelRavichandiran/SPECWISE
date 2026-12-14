@@ -1,88 +1,3 @@
-<<<<<<< HEAD
-# SPECWISE
-
-**Turn complex specifications into engineering clarity.**
-
-SPECWISE is an evidence-driven requirement intelligence platform. It extracts
-individual requirements from specifications, links every requirement to its
-source evidence, finds ambiguity and conflicts, scores requirement quality, and
-produces a traceable PDF report.
-
-Live project identity: frontend on Vercel, backend on Render, PostgreSQL on Neon.
-The deployed instances were **not** updated by this change; the steps below show
-how to deploy the current code.
-
-## Implemented capabilities
-
-### 1. Evidence-linked requirement analysis
-
-- PDF, DOCX, TXT and Markdown ingestion with type and size validation.
-- Page-aware text extraction. PDF pages are preserved; DOCX/TXT show
-  "page unavailable" instead of an invented page number.
-- Rule-based extraction that splits paragraphs into independent requirements.
-- Each requirement stores: ID, statement, category, priority, type, confidence,
-  source document, page (when available), exact evidence quote and analysis method.
-- Optional LLM extraction. A model quote is accepted only if it is found in the
-  document; otherwise evidence is marked unavailable and the requirement is
-  marked unverified.
-- Explainable quality scores on six dimensions: clarity, completeness,
-  testability, consistency (terminology), traceability and measurability.
-- Evidence-linked findings with severity, explanation, source document, page,
-  quote, affected requirement, suggested correction and confidence.
-- Click a requirement to see its evidence, quality breakdown, linked findings and
-  relationships.
-
-### 2. Conflict and impact analysis
-
-- Requirement-to-requirement relationships stored in the database:
-  `conflicts_with`, `duplicates`, `depends_on`, `refines`, `implements`,
-  `impacts`, `supports`.
-- Numeric conflicts require the same unit family and shared context. For example,
-  `within 100 ms` versus `at least 200 ms` for the same operation is a conflict;
-  `response within 100 ms` versus `processing within 500 ms` is not.
-- Opposite behaviours (allow versus prohibit) are conflicts, not duplicates.
-- Duplicate detection ignores modal wording but never calls requirements with
-  different limits duplicates.
-- Relationship confidence, explanation, both source quotes and review status.
-- Users can accept or reject each relationship.
-- Impact analysis traverses stored relationships and lists directly affected and
-  downstream requirements, affected findings, affected risks and documents to
-  review.
-- Interactive evidence graph with zoom, pan, node selection, relationship
-  inspection, type filters, severity filter, search, connected highlighting and
-  links to requirements/findings/risks. Nodes and edges come from stored data.
-
-### 3. Quality, risk and traceability reports
-
-- Project, category and dimension quality summaries with weaknesses and specific
-  improvement recommendations.
-- Risks with ID, description, linked requirement, likelihood, impact, severity,
-  evidence, mitigation and resolution status.
-- Interactive risk matrix and risk filters.
-- Finding lifecycle: open, under review, resolved, dismissed (reason required),
-  priority changes and review notes. Every change is written to an audit trail.
-- Risk lifecycle: open, mitigated, accepted, closed.
-- Compare two analysis runs: new, modified and removed requirements, issues that
-  disappeared or appeared, new conflicts, quality change and risk changes.
-- Downloadable PDF report with 13 sections: project overview, documents,
-  executive summary, requirement inventory, quality, ambiguity, incompleteness,
-  contradictions, dependencies, risks, evidence traceability, recommendations,
-  outstanding issues and limitations.
-- Project assistant grounded in stored requirements, findings, risks and document
-  text. It returns sources and says when the data does not contain an answer.
-  With no model key it uses deterministic retrieval.
-- Conversation history is stored per project.
-
-## Tech stack
-
-- Backend: Python 3.11+, FastAPI, SQLAlchemy 2, Pydantic v2, PyMuPDF,
-  python-docx, ReportLab, bcrypt, python-jose.
-- Frontend: React 18, TypeScript, Vite, Tailwind CSS, TanStack Query,
-  React Flow, Lucide icons.
-- Database: SQLite for development; PostgreSQL/Neon for production.
-
-## Repository structure
-=======
 
 <div align="center">
 
@@ -113,7 +28,6 @@ how to deploy the current code.
 </div>
 
 ## 🌐 Live Deployment
->>>>>>> bd868d24e56bafb270968a3f4c50fb77d7e8c6a2
 
 SPECWISE is deployed and accessible online.
 
@@ -391,7 +305,8 @@ pip install -r requirements.txt
 
 # Optional: configure AI features
 cp .env.example .env
-# Add your OPENAI_API_KEY to the .env file if you want to use the OpenAI integration.
+# Add GEMINI_API_KEY to the .env file for model-written answers (free key:
+# https://aistudio.google.com/apikey). Leave it empty for the rule engine only.
 ```
 
 Start the API:
@@ -427,7 +342,6 @@ Open `http://localhost:5173` in your browser, create an account, and start a pro
 SPECWISE/
 ├── backend/
 │   ├── app/
-<<<<<<< HEAD
 │   │   ├── api/          # auth, projects, documents, analysis, requirements,
 │   │   │                 # findings, risks, relationships, quality, reports
 │   │   ├── core/         # config, database, security, migrations, utils
@@ -488,12 +402,15 @@ Open `http://127.0.0.1:5173`.
 | `CORS_ORIGINS` | Production | localhost | Comma-separated allowed origins. |
 | `FRONTEND_URL` | No | empty | Extra allowed frontend origin. |
 | `ENVIRONMENT` | No | development | Set `production` on Render. |
-| `OPENAI_API_KEY` | No | empty | Enables optional model assistance. The app works without it. |
-| `OPENAI_MODEL` | No | `gpt-4o-mini` | Model name. |
+| `GEMINI_API_KEY` | No | empty | Google Gemini key. When set, Gemini writes the answers. The app works without it. |
+| `GEMINI_MODEL` | No | `gemini-3.8-flash` | Gemini model name. |
+| `GEMINI_FALLBACK_MODELS` | No | `gemini-3.5-flash-lite,gemini-2.5-flash` | Tried when the main model is not available. |
+| `OPENAI_API_KEY` | No | empty | OpenAI-compatible key. Used only when `GEMINI_API_KEY` is empty. |
+| `OPENAI_MODEL` | No | `gpt-4o-mini` | OpenAI-compatible model name. |
 | `OPENAI_BASE_URL` | No | OpenAI v1 | OpenAI-compatible endpoint. |
-| `AI_TIMEOUT_SECONDS` | No | 45 | Request timeout. |
+| `AI_TIMEOUT_SECONDS` | No | 60 | Request timeout. |
 | `AI_MAX_RETRIES` | No | 1 | Retry count for transient failures. |
-| `VITE_API_URL` (frontend) | Production | dev backend | Backend base URL including `/api`. |
+| `VITE_API_URL` (frontend) | No | `/api` | Backend base URL including `/api`. A bare host is accepted. When empty, requests go to `/api`: the Vite dev proxy or the Vercel rewrite in `frontend/vercel.json` forwards them. |
 
 Never commit `.env`. API keys stay on the backend.
 
@@ -552,171 +469,9 @@ All project routes require a Bearer token and check project ownership.
 - `GET /api/dashboard`
 
 FastAPI generates the complete OpenAPI document at `/docs` and `/openapi.json`.
-=======
-│   │   ├── api/              # API route handlers
-│   │   ├── core/             # Configuration, database, security
-│   │   ├── models/            # SQLAlchemy models
-│   │   ├── schemas/           # Pydantic schemas
-│   │   ├── services/          # Document, AI, and analysis logic
-│   │   └── main.py            # FastAPI application entry point
-│   ├── uploads/               # Uploaded files and generated reports
-│   ├── requirements.txt
-│   ├── test_api.py            # Integration test suite
-│   └── .env.example
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/        # Shared UI components and layout
-│   │   ├── context/           # Authentication context
-│   │   ├── lib/               # Utilities
-│   │   ├── pages/             # Application pages
-│   │   ├── services/          # API client
-│   │   ├── App.tsx            # Routing and application shell
-│   │   └── index.css          # Global styles
-│   ├── index.html
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── tsconfig.json
-│
-└── README.md
-```
-
----
-
-## 🧪 Testing & Quality
-
-The repository's documented integration test run reports **32/32 tests passing**.
-
-Run the suite:
-
-```bash
-cd backend
-python test_api.py
-```
-
-The test coverage described for the project includes:
-
-- User registration and login.
-- Project create, read, update, and delete operations.
-- Document upload and processing.
-- Full analysis pipeline: requirements, ambiguities, contradictions, missing requirements, and risks.
-- Evidence graph generation.
-- PDF report generation and download.
-- User data isolation.
-- Rejection of invalid login attempts.
-
----
-
-## 🌐 API Overview
-
-The backend exposes REST endpoints for authentication, project management, document handling, and analysis.
-
-### Authentication
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `POST` | `/api/auth/register` | Register a user |
-| `POST` | `/api/auth/login` | Authenticate and receive a JWT |
-| `GET` | `/api/auth/me` | Retrieve the current user |
-
-### Projects
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/api/projects` | List projects |
-| `POST` | `/api/projects` | Create a project |
-| `GET` | `/api/projects/{id}` | Retrieve project details |
-| `PUT` | `/api/projects/{id}` | Update a project |
-| `DELETE` | `/api/projects/{id}` | Delete a project |
-
-### Documents
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/api/projects/{id}/documents` | List project documents |
-| `POST` | `/api/projects/{id}/documents` | Upload a document |
-| `GET` | `/api/projects/{id}/documents/{docId}/text` | Retrieve extracted text |
-| `DELETE` | `/api/projects/{id}/documents/{docId}` | Delete a document |
-
-### Analysis
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `POST` | `/api/projects/{id}/analyze` | Run project analysis |
-| `GET` | `/api/projects/{id}/graph` | Retrieve evidence graph data |
-| `POST` | `/api/projects/{id}/chat` | Ask the project AI assistant |
-| `GET` | `/api/projects/{id}/ai-status` | Check AI service status |
-
-Additional CRUD endpoints are available for requirements, findings, risks, and reports. Explore the complete interactive API reference at `http://localhost:8000/docs` while the backend is running.
-
----
-
-## 🔐 Security Considerations
-
-The project documents the following security measures:
-
-- **Password protection:** bcrypt password hashing.
-- **Authentication:** JWT-based authentication with configurable expiry.
-- **Data isolation:** user-level access restrictions.
-- **File validation:** file type and size checks.
-- **Input validation:** Pydantic v2 schemas.
-- **Database access:** SQLAlchemy ORM and parameterized queries.
-- **Frontend separation:** secrets are not exposed to the frontend.
-- **Cross-origin access:** configurable CORS.
-
-For production deployments, replace development secrets, configure restrictive CORS origins, use HTTPS, and review file storage and database settings for the hosting environment.
-
----
-
-## ⚙️ Environment Configuration
-
-Configure these values in `backend/.env`:
-
-| Variable | Required | Default | Description |
-|---|---:|---|---|
-| `SECRET_KEY` | Yes | Development default | JWT signing key; set a strong secret for deployment |
-| `OPENAI_API_KEY` | No | Empty | Enables OpenAI-powered features |
-| `OPENAI_MODEL` | No | `gpt-4o-mini` | Model used by the OpenAI integration |
-| `DATABASE_URL` | No | `sqlite:///./specwise.db` | SQLAlchemy database URL |
-| `MAX_FILE_SIZE` | No | `10485760` | Maximum upload size in bytes (10 MB) |
-
-Do not commit real API keys, credentials, or production secrets to version control.
-
----
-
-## ☁️ Deployment Guide
-
-SPECWISE is currently deployed with a separately hosted frontend, backend, and managed database:
-
-- **Frontend hosting:** Vercel — https://specwise-flax.vercel.app/
-- **Backend hosting:** Render — https://specwise-d014.onrender.com/
-- **API documentation:** https://specwise-d014.onrender.com/docs
-- **Production database:** Neon PostgreSQL
-
-The following steps describe the deployment configuration and can also be used when creating another deployment.
-
-### Backend
-
-The production FastAPI backend is hosted on Render. Other compatible platforms can also be used for a separate deployment.
-
-1. Push the repository to GitHub.
-2. Create a service connected to the repository.
-3. Configure the required environment variables.
-4. Install backend dependencies.
-5. Start the application with Uvicorn.
-
-Example start command:
-
-```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
-```
-
-### Frontend
->>>>>>> bd868d24e56bafb270968a3f4c50fb77d7e8c6a2
 
 Vercel or Netlify can host the frontend.
 
-<<<<<<< HEAD
 - bcrypt password hashing; signed JWT with expiry.
 - Every project, document, requirement, finding, risk, report and chat record is
   scoped to the owner. Cross-user access returns 404.
@@ -736,15 +491,21 @@ Vercel or Netlify can host the frontend.
 4. Start command: `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
 5. Set `DATABASE_URL` to the Neon connection string (with `sslmode=require`),
    `SECRET_KEY`, `ENVIRONMENT=production`, `CORS_ORIGINS` including the Vercel
-   domain, and optionally `OPENAI_API_KEY`.
+   domain, and optionally `GEMINI_API_KEY`.
 6. Health check path: `/api/health`.
+
+Gemini is used when `GEMINI_API_KEY` is set. The key stays on the server only.
 
 ### Frontend on Vercel
 
 1. Import the repository. Root directory: `frontend`.
 2. Build command: `npm run build`. Output directory: `dist`.
-3. Set `VITE_API_URL=https://<backend-host>/api`.
-4. Deploy and confirm login, upload and analysis against the Render API.
+3. `frontend/vercel.json` sends `/api/*` to the Render backend and sends every
+   other path to `index.html`, so deep links such as `/register` open the app.
+   Change the backend host in that file if your service URL is different.
+4. Alternatively set `VITE_API_URL=https://<backend-host>/api` and the browser
+   calls the backend directly (add the Vercel origin to `CORS_ORIGINS`).
+5. Deploy and confirm login, upload and analysis against the Render API.
 
 ### Neon PostgreSQL
 
@@ -766,7 +527,6 @@ schema change.
   removing existing columns.
 
 See `docs/ARCHITECTURE.md` for the data flow and evidence guarantees.
-=======
 | Setting | Value |
 |---|---|
 | Root directory | `frontend` |
@@ -869,4 +629,3 @@ Distributed under the **MIT License**. See the [`LICENSE`](LICENSE) file for det
 *Built with ❤️ for better requirements engineering.*
 
 </div>
->>>>>>> bd868d24e56bafb270968a3f4c50fb77d7e8c6a2

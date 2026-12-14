@@ -101,8 +101,8 @@ export default function AIAssistantPage() {
               </p>
               <p className="text-sm text-graphite-600 dark:text-graphite-400 mt-1">
                 {aiStatus.enabled
-                  ? `A model (${aiStatus.model}) is used when available; otherwise the grounded rule engine answers.`
-                  : 'The assistant retrieves stored requirements, findings and risks directly. Add OPENAI_API_KEY to the backend for model-written answers. It will not invent facts either way.'}
+                  ? `The model ${aiStatus.model} (${aiStatus.provider}) writes the answer; the grounded rule engine is used when the model is unavailable.`
+                  : 'The assistant retrieves stored requirements, findings and risks directly. Add GEMINI_API_KEY to the backend for model-written answers. It will not invent facts either way.'}
               </p>
             </div>
           </div>

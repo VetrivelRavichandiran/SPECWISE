@@ -1,7 +1,21 @@
 // VITE_API_URL overrides the API location (for example a deployed backend).
 // Otherwise requests go to /api: the Vite dev proxy forwards them to the
-// backend in development, and the built app is served next to the API.
-const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+// backend in development, and a host rewrite (vercel.json) forwards them in
+// production.
+function resolveApiBase(): string {
+  const raw = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+  if (!raw) return '/api'
+  // Accept a bare host such as https://api.example.com and add the /api prefix.
+  try {
+    const url = new URL(raw)
+    if (url.pathname === '' || url.pathname === '/') return `${url.origin}/api`
+    return raw
+  } catch {
+    return raw
+  }
+}
+
+const API_BASE = resolveApiBase()
 
 function getToken(): string | null {
   return localStorage.getItem('specwise_token')
@@ -42,7 +56,14 @@ async function request<T>(
     }
   }
 
-  const response = await fetch(url, { ...options, headers })
+    let response: Response
+  try {
+    response = await fetch(url, { ...options, headers })
+  } catch {
+    throw new Error(
+      `Cannot reach the API at ${url}. Check that the backend is running and that VITE_API_URL is correct.`
+    )
+  }
 
   if (response.status === 401) {
     clearToken()
@@ -51,7 +72,19 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const text = await response.text()
+    let error: any = {}
+    try {
+      error = text ? JSON.parse(text) : {}
+    } catch {
+      // Not JSON: usually an HTML error page from the host, not from the API.
+      if (response.status === 404) {
+        throw new Error(
+          `API endpoint not found at ${url}. The backend URL is wrong or the server is not running.`
+        )
+      }
+      throw new Error(`The server returned ${response.status}. Please try again.`)
+    }
     const detail = Array.isArray(error.detail)
       ? error.detail.map((d: any) => d.msg || String(d)).join(', ')
       : error.detail

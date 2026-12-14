@@ -28,10 +28,17 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
 
     # AI Configuration (optional; the app works without a key)
+    # Gemini is used when GEMINI_API_KEY is set, otherwise OpenAI-compatible.
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+    # Tried in order when the configured model is not available for the key.
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-2.5-flash"
+    GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
-    AI_TIMEOUT_SECONDS: float = 45.0
+    AI_TIMEOUT_SECONDS: float = 60.0
     AI_MAX_RETRIES: int = 1
     AI_ENABLED: bool = False  # Auto-set based on API key presence
 
@@ -51,11 +58,26 @@ class Settings(BaseSettings):
             origins.append(self.FRONTEND_URL.strip())
         return list(dict.fromkeys(origins))
 
+    @property
+    def ai_provider(self) -> str:
+        """Which model provider to use: gemini, openai, or none."""
+        if self.GEMINI_API_KEY.strip():
+            return "gemini"
+        if self.OPENAI_API_KEY.strip():
+            return "openai"
+        return "none"
+
+    @property
+    def gemini_model_list(self) -> list:
+        models = [self.GEMINI_MODEL.strip()]
+        models += [m.strip() for m in self.GEMINI_FALLBACK_MODELS.split(",") if m.strip()]
+        return [m for m in dict.fromkeys(models) if m]
+
 
 @lru_cache()
 def get_settings() -> Settings:
     settings = Settings()
-    settings.AI_ENABLED = bool(settings.OPENAI_API_KEY)
+    settings.AI_ENABLED = settings.ai_provider != "none"
     return settings
 
 

@@ -802,12 +802,22 @@ def compare_analysis(db: Session, project_id: int,
     ).order_by(AnalysisSession.completed_at.asc()).all()
 
     if len(sessions) < 2:
+        latest = sessions[-1] if sessions else None
+        latest_snapshot = (latest.snapshot or {}) if latest else {}
+        latest_reqs = latest_snapshot.get("requirements", [])
+        latest_score = (round(sum(r.get("quality_score") or 0 for r in latest_reqs)
+                              / len(latest_reqs), 1) if latest_reqs else 0)
         return {
             "from_session": None,
-            "to_session": sessions[-1].id if sessions else None,
+            "to_session": ({
+                "id": latest.id,
+                "completed_at": latest.completed_at.isoformat()
+                if latest.completed_at else None,
+                "quality_score": latest_score,
+            } if latest else None),
             "newly_identified": [], "modified": [], "removed": [],
             "resolved_issues": [], "new_issues": [], "new_conflicts": [],
-            "quality_change": {"from": 0, "to": 0, "delta": 0},
+            "quality_change": {"from": latest_score, "to": latest_score, "delta": 0},
             "risk_changes": [],
             "message": "Run the analysis at least twice to compare results.",
         }
