@@ -76,13 +76,13 @@ export default function RisksPage() {
             <div className="flex-1">
               <div className="grid grid-cols-6 gap-1 text-center text-xs">
                 <div />
-                {['L1', 'L2', 'L3', 'L4', 'L5'].map((l) => (
+                {['I1', 'I2', 'I3', 'I4', 'I5'].map((l) => (
                   <div key={l} className="text-graphite-500 dark:text-graphite-400 py-1">{l}</div>
                 ))}
                 {[5, 4, 3, 2, 1].map((lik) => (
                   <React.Fragment key={lik}>
                     <div className="text-graphite-500 dark:text-graphite-400 flex items-center justify-center font-medium">
-                      I{lik}
+                      L{lik}
                     </div>
                     {[1, 2, 3, 4, 5].map((imp) => {
                       const count = matrix.matrix[lik - 1]?.[imp - 1] || 0;

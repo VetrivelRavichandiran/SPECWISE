@@ -1,12 +1,20 @@
 """SPECWISE Backend Configuration"""
-import os
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
 
 class Settings(BaseSettings):
+    # Unknown keys in .env are ignored so extra deployment variables never break startup.
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
     APP_NAME: str = "SPECWISE"
     APP_VERSION: str = "1.1.0"
+    ENVIRONMENT: str = "development"
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 1 week
@@ -29,10 +37,8 @@ class Settings(BaseSettings):
 
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
-
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    # Optional extra origin (for example the deployed frontend).
+    FRONTEND_URL: str = ""
 
     @property
     def allowed_extensions_set(self) -> set:
@@ -40,7 +46,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list:
-        return [v.strip() for v in self.CORS_ORIGINS.split(",") if v.strip()]
+        origins = [v.strip() for v in self.CORS_ORIGINS.split(",") if v.strip()]
+        if self.FRONTEND_URL:
+            origins.append(self.FRONTEND_URL.strip())
+        return list(dict.fromkeys(origins))
 
 
 @lru_cache()

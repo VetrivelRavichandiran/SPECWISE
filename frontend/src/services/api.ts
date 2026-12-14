@@ -1,6 +1,7 @@
-const API_BASE =
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? 'http://localhost:8000/api' : '/api')
+// VITE_API_URL overrides the API location (for example a deployed backend).
+// Otherwise requests go to /api: the Vite dev proxy forwards them to the
+// backend in development, and the built app is served next to the API.
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
 function getToken(): string | null {
   return localStorage.getItem('specwise_token')

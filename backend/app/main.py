@@ -49,14 +49,8 @@ def get_cors_origins():
     """Get CORS origins from settings or environment."""
     origins = list(settings.cors_origins_list)
 
-    # Allow Vercel/production domains from environment
-    frontend_url = os.getenv("FRONTEND_URL", "")
-    if frontend_url:
-        origins.append(frontend_url)
-        origins.append(f"{frontend_url}/*")
-
     # In production, also allow the same domain (for static frontend)
-    if os.getenv("ENVIRONMENT") == "production":
+    if settings.ENVIRONMENT == "production":
         origins.extend([
             "*",  # Allow all in production if serving frontend same-origin
         ])
@@ -68,7 +62,7 @@ def get_cors_origins():
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
-    allow_credentials=os.getenv("ENVIRONMENT") != "production",
+    allow_credentials=settings.ENVIRONMENT != "production",
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -132,7 +126,7 @@ def health_check():
         "ai_enabled": settings.AI_ENABLED,
         "analysis_engine": "rule-based",
         "app": settings.APP_NAME,
-        "environment": os.getenv("ENVIRONMENT", "development")
+        "environment": settings.ENVIRONMENT,
     }
 
 
